@@ -123,7 +123,8 @@
    同一天的每一筆買進都各佔一列，收盤價／成交量在同一天的每列填相同的值
 ==================================================================== */
 const SITE_PASSWORD = "7839";
-const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vSe1KrKnHUTcrc2OuXKHT00UKQVe40NdUHI0wErgYI_IqEY9S539Ockm2L9mRNcZZ-qUDH6IWbkY2oM/pubhtml?gid=0&single=true;
+const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vSe1KrKnHUTcrc2OuXKHT00UKQVe40NdUHI0wErgYI_IqEY9S539Ockm2L9mRNcZZ-qUDH6IWbkY2oM/pub?gid=0&single=true&output=csv";
+const DIVIDEND_PER_SHARE = 2.03529174;
 /* ================================================================== */
 
 function checkPassword(){
@@ -140,13 +141,34 @@ document.getElementById('pwInput').addEventListener('keydown', function(e){
   if(e.key === 'Enter') checkPassword();
 });
 
-function parseCSV(text){
-  return text.trim().split(/\r?\n/).map(function(line){
-    return line.split(',').map(function(cell){
-      return cell.replace(/^"|"$/g,'').trim();
-    });
-  });
+function parseCSVLine(line){
+  const result = [];
+  let cur = '';
+  let inQuotes = false;
+  for(let i = 0; i < line.length; i++){
+    const c = line[i];
+    if(inQuotes){
+      if(c === '"'){
+        if(line[i+1] === '"'){ cur += '"'; i++; }
+        else { inQuotes = false; }
+      } else {
+        cur += c;
+      }
+    } else {
+      if(c === '"'){ inQuotes = true; }
+      else if(c === ','){ result.push(cur); cur = ''; }
+      else { cur += c; }
+    }
+  }
+  result.push(cur);
+  return result;
 }
+
+function parseCSV(text){
+  return text.trim().split(/\r?\n/).map(parseCSVLine);
+}
+
+function toNum(s){ return parseFloat(String(s).replace(/,/g,'')); }
 
 function fmt(n){ return Math.round(n).toLocaleString('en-US'); }
 
@@ -161,8 +183,8 @@ async function loadData(){
     const byDate = {};
     rows.forEach(function(r){
       const date = r[0];
-      if(!byDate[date]) byDate[date] = {date:date, lots:[], closePrice:parseFloat(r[4]), volume:parseFloat(r[5])};
-      byDate[date].lots.push({price:parseFloat(r[1]), qty:parseFloat(r[2]), fee:parseFloat(r[3])});
+      if(!byDate[date]) byDate[date] = {date:date, lots:[], closePrice:toNum(r[4]), volume:toNum(r[5])};
+      byDate[date].lots.push({price:toNum(r[1]), qty:toNum(r[2]), fee:toNum(r[3])});
     });
     records = Object.keys(byDate).sort().map(function(d){ return byDate[d]; });
     if(records.length === 0) throw new Error('沒有讀到資料列');
