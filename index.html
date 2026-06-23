@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>達人網(7839) 持股報告</title>
+<style>
+  :root{
+    --bg:#f6f5f2;
+    --card:#ffffff;
+    --border:#e3e0d8;
+    --text:#1f1e1c;
+    --text-soft:#6b6862;
+    --accent:#0f6e56;
+    --accent-soft:#e1f5ee;
+    --danger:#a32d2d;
+    --danger-soft:#fcebeb;
+    --warning:#854f0b;
+    --warning-soft:#faeeda;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    font-family:-apple-system,"Segoe UI",Roboto,"Noto Sans TC",sans-serif;
+    background:var(--bg);
+    color:var(--text);
+  }
+  /* ---------- 密碼畫面 ---------- */
+  #gate{
+    position:fixed; inset:0; background:var(--bg);
+    display:flex; align-items:center; justify-content:center;
+    z-index:10; padding:24px;
+  }
+  #gate .box{
+    background:var(--card); border:1px solid var(--border); border-radius:12px;
+    padding:32px 28px; width:100%; max-width:340px; text-align:center;
+  }
+  #gate h1{font-size:17px; font-weight:600; margin:0 0 6px;}
+  #gate p{font-size:13px; color:var(--text-soft); margin:0 0 20px;}
+  #gate input{
+    width:100%; padding:10px 12px; font-size:15px; border:1px solid var(--border);
+    border-radius:8px; margin-bottom:12px; text-align:center;
+  }
+  #gate button{
+    width:100%; padding:10px; font-size:15px; font-weight:600; color:#fff;
+    background:var(--accent); border:none; border-radius:8px; cursor:pointer;
+  }
+  #gate .err{color:var(--danger); font-size:13px; margin-top:10px; display:none;}
+  /* ---------- 內容 ---------- */
+  #app{display:none; max-width:760px; margin:0 auto; padding:28px 20px 60px;}
+  header{margin-bottom:20px;}
+  header .tag{font-size:12px; color:var(--text-soft); letter-spacing:.04em;}
+  header h1{font-size:21px; font-weight:600; margin:4px 0 0;}
+  #status{font-size:12px; color:var(--text-soft); margin-top:6px;}
+  .controls{display:flex; align-items:center; gap:8px; margin:20px 0 16px;}
+  .controls label{font-size:13px; color:var(--text-soft);}
+  .controls select{
+    padding:7px 10px; border:1px solid var(--border); border-radius:8px;
+    font-size:14px; background:#fff;
+  }
+  .grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin-bottom:14px;}
+  .card{background:var(--card); border:1px solid var(--border); border-radius:10px; padding:14px 16px;}
+  .card .label{font-size:12px; color:var(--text-soft); margin-bottom:4px;}
+  .card .value{font-size:21px; font-weight:600;}
+  .card .sub{font-size:12px; margin-top:3px; color:var(--text-soft);}
+  .card.pos{background:var(--accent-soft);}
+  .card.pos .value, .card.pos .sub{color:var(--accent);}
+  .card.neg{background:var(--danger-soft);}
+  .card.neg .value, .card.neg .sub{color:var(--danger);}
+  .card.warn{background:var(--warning-soft);}
+  .card.warn .value, .card.warn .sub{color:var(--warning);}
+  table{width:100%; border-collapse:collapse; font-size:13px; background:var(--card); border:1px solid var(--border); border-radius:10px; overflow:hidden;}
+  th,td{padding:9px 10px; text-align:right; border-bottom:1px solid var(--border);}
+  th:first-child,td:first-child{text-align:left;}
+  th{color:var(--text-soft); font-weight:600; background:#faf9f6;}
+  tr:last-child td{border-bottom:none;}
+  footer{margin-top:22px; font-size:12px; color:var(--text-soft); text-align:center;}
+</style>
+</head>
+<body>
+
+<div id="gate">
+  <div class="box">
+    <h1>達人網(7839) 持股報告</h1>
+    <p>公司內部使用，請輸入密碼</p>
+    <input type="password" id="pwInput" placeholder="存取密碼" autocomplete="off">
+    <button onclick="checkPassword()">進入報告</button>
+    <div class="err" id="pwErr">密碼錯誤，請再試一次</div>
+  </div>
+</div>
+
+<div id="app">
+  <header>
+    <div class="tag">公司內部使用 · 達人網 7839</div>
+    <h1>持股報告</h1>
+    <div id="status">載入中...</div>
+  </header>
+
+  <div class="controls">
+    <label for="dateSel">交易日期</label>
+    <select id="dateSel"></select>
+  </div>
+
+  <div class="grid" id="topMetrics"></div>
+  <div class="grid" id="gainMetrics"></div>
+  <table id="lotsTable">
+    <thead><tr><th>買進單價</th><th>股數</th><th>手續費</th><th>總成本</th><th>當日損益</th></tr></thead>
+    <tbody id="lotsBody"></tbody>
+  </table>
+
+  <footer>收盤價／成交量資料來源：Google Sheets ｜ 僅供內部參考，非即時報價</footer>
+</div>
+
+<script>
+/* =================== 設定區（上傳前請務必修改）===================
+   1. SITE_PASSWORD：給老闆看的存取密碼
+   2. SHEET_CSV_URL：Google 試算表「發佈到網路」產生的 CSV 連結
+      取得方式：開啟試算表 → 檔案 → 共用 → 發布到網路 →
+      選擇要發佈的工作表 → 格式選「逗號分隔值檔案 (.csv)」→ 發布 → 複製連結
+   3. DIVIDEND_PER_SHARE：目前每股預估／公告股利，公告變更時請手動更新
+   試算表欄位需求（第一列為標題，從第二列開始放資料）：
+   買進日期 | 買進單價 | 買進股數 | 手續費 | 收盤價 | 成交量
+   同一天的每一筆買進都各佔一列，收盤價／成交量在同一天的每列填相同的值
+==================================================================== */
+const SITE_PASSWORD = "7839";
+const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vSe1KrKnHUTcrc2OuXKHT00UKQVe40NdUHI0wErgYI_IqEY9S539Ockm2L9mRNcZZ-qUDH6IWbkY2oM/pubhtml?gid=0&single=true;
+/* ================================================================== */
+
+function checkPassword(){
+  const input = document.getElementById('pwInput').value;
+  if(input === SITE_PASSWORD){
+    document.getElementById('gate').style.display = 'none';
+    document.getElementById('app').style.display = 'block';
+    loadData();
+  } else {
+    document.getElementById('pwErr').style.display = 'block';
+  }
+}
+document.getElementById('pwInput').addEventListener('keydown', function(e){
+  if(e.key === 'Enter') checkPassword();
+});
+
+function parseCSV(text){
+  return text.trim().split(/\r?\n/).map(function(line){
+    return line.split(',').map(function(cell){
+      return cell.replace(/^"|"$/g,'').trim();
+    });
+  });
+}
+
+function fmt(n){ return Math.round(n).toLocaleString('en-US'); }
+
+let records = [];
+
+async function loadData(){
+  const statusEl = document.getElementById('status');
+  try{
+    const res = await fetch(SHEET_CSV_URL, {cache:'no-store'});
+    if(!res.ok) throw new Error('HTTP ' + res.status);
+    const rows = parseCSV(await res.text()).slice(1).filter(r => r.length >= 6 && r[0]);
+    const byDate = {};
+    rows.forEach(function(r){
+      const date = r[0];
+      if(!byDate[date]) byDate[date] = {date:date, lots:[], closePrice:parseFloat(r[4]), volume:parseFloat(r[5])};
+      byDate[date].lots.push({price:parseFloat(r[1]), qty:parseFloat(r[2]), fee:parseFloat(r[3])});
+    });
+    records = Object.keys(byDate).sort().map(function(d){ return byDate[d]; });
+    if(records.length === 0) throw new Error('沒有讀到資料列');
+    statusEl.textContent = '資料更新時間：' + new Date().toLocaleString('zh-TW');
+    buildDateSelect();
+  } catch(err){
+    statusEl.textContent = '讀取 Google Sheets 失敗（' + err.message + '），請確認 SHEET_CSV_URL 是否已正確發佈為 CSV';
+  }
+}
+
+function buildDateSelect(){
+  const sel = document.getElementById('dateSel');
+  sel.innerHTML = '';
+  records.forEach(function(r, i){
+    const opt = document.createElement('option');
+    opt.value = i;
+    opt.textContent = r.date;
+    sel.appendChild(opt);
+  });
+  sel.value = records.length - 1;
+  sel.addEventListener('change', function(){ render(parseInt(sel.value)); });
+  render(records.length - 1);
+}
+
+function render(idx){
+  let shares = 0, cost = 0;
+  for(let i = 0; i <= idx; i++){
+    records[i].lots.forEach(function(l){ shares += l.qty; cost += l.price * l.qty + l.fee; });
+  }
+  const close = records[idx].closePrice;
+  const avgCost = cost / shares;
+  const marketValue = shares * close;
+  const gain = marketValue - cost;
+  const gainPct = gain / cost * 100;
+  const divTotal = shares * DIVIDEND_PER_SHARE;
+  const potential = gain + divTotal;
+  const potentialPct = potential / cost * 100;
+  const gainCls = gain >= 0 ? 'pos' : 'neg';
+
+  document.getElementById('topMetrics').innerHTML =
+    '<div class="card"><div class="label">累計持股</div><div class="value">' + fmt(shares) + ' 股</div></div>' +
+    '<div class="card"><div class="label">累計成本</div><div class="value">$' + fmt(cost) + '</div></div>' +
+    '<div class="card"><div class="label">平均成本</div><div class="value">$' + avgCost.toFixed(2) + '</div></div>' +
+    '<div class="card"><div class="label">當日收盤價</div><div class="value">$' + close.toFixed(2) + '</div></div>';
+
+  document.getElementById('gainMetrics').innerHTML =
+    '<div class="card ' + gainCls + '"><div class="label">即時利得</div><div class="value">' + (gain>=0?'+':'') + '$' + fmt(gain) + '</div><div class="sub">' + (gainPct>=0?'+':'') + gainPct.toFixed(2) + '%</div></div>' +
+    '<div class="card warn"><div class="label">預估股利</div><div class="value">$' + fmt(divTotal) + '</div><div class="sub">每股 ' + DIVIDEND_PER_SHARE + '</div></div>' +
+    '<div class="card ' + gainCls + '"><div class="label">潛在總收益</div><div class="value">' + (potential>=0?'+':'') + '$' + fmt(potential) + '</div><div class="sub">' + (potentialPct>=0?'+':'') + potentialPct.toFixed(2) + '%</div></div>';
+
+  document.getElementById('lotsBody').innerHTML = records[idx].lots.map(function(l){
+    const amount = l.price * l.qty, tc = amount + l.fee, val = l.qty * close, g = val - tc;
+    const color = g >= 0 ? 'var(--accent)' : 'var(--danger)';
+    return '<tr><td>' + l.price.toFixed(1) + '</td><td>' + fmt(l.qty) + '</td><td>' + fmt(l.fee) + '</td><td>$' + fmt(tc) + '</td>' +
+      '<td style="color:' + color + '">' + (g>=0?'+':'') + '$' + fmt(g) + '</td></tr>';
+  }).join('');
+}
+</script>
+</body>
+</html>
