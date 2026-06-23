@@ -124,6 +124,7 @@
 ==================================================================== */
 const SITE_PASSWORD = "7839";
 const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vSe1KrKnHUTcrc2OuXKHT00UKQVe40NdUHI0wErgYI_IqEY9S539Ockm2L9mRNcZZ-qUDH6IWbkY2oM/pub?gid=0&single=true&output=csv";
+const LIVE_PRICE_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vSe1KrKnHUTcrc2OuXKHT00UKQVe40NdUHI0wErgYI_IqEY9S539Ockm2L9mRNcZZ-qUDH6IWbkY2oM/pub?gid=783974389&single=true&output=csv";
 const DIVIDEND_PER_SHARE = 2.03529174;
 /* ================================================================== */
 
@@ -173,11 +174,28 @@ function toNum(s){ return parseFloat(String(s).replace(/,/g,'')); }
 function fmt(n){ return Math.round(n).toLocaleString('en-US'); }
 
 let records = [];
+let livePrice = null;
+
+async function fetchLivePrice(){
+  try{
+    const res = await fetch(LIVE_PRICE_CSV_URL, {cache:'no-store'});
+    if(!res.ok) return null;
+    const rows = parseCSV(await res.text());
+    const v = toNum(rows[0] && rows[0][0]);
+    return isNaN(v) ? null : v;
+  } catch(err){
+    return null;
+  }
+}
 
 async function loadData(){
   const statusEl = document.getElementById('status');
   try{
-    const res = await fetch(SHEET_CSV_URL, {cache:'no-store'});
+    const [res, live] = await Promise.all([
+      fetch(SHEET_CSV_URL, {cache:'no-store'}),
+      fetchLivePrice()
+    ]);
+    livePrice = live;
     if(!res.ok) throw new Error('HTTP ' + res.status);
     const rows = parseCSV(await res.text()).slice(1).filter(r => r.length >= 6 && r[0]);
     const byDate = {};
@@ -188,7 +206,7 @@ async function loadData(){
     });
     records = Object.keys(byDate).sort().map(function(d){ return byDate[d]; });
     if(records.length === 0) throw new Error('沒有讀到資料列');
-    statusEl.textContent = '資料更新時間：' + new Date().toLocaleString('zh-TW');
+    statusEl.textContent = '資料更新時間：' + new Date().toLocaleString('zh-TW') + (livePrice ? '　即時股價：$' + livePrice.toFixed(2) : '　（即時股價暫時讀不到，已改用手動填的收盤價）');
     buildDateSelect();
   } catch(err){
     statusEl.textContent = '讀取 Google Sheets 失敗（' + err.message + '），請確認 SHEET_CSV_URL 是否已正確發佈為 CSV';
@@ -214,7 +232,12 @@ function render(idx){
   for(let i = 0; i <= idx; i++){
     records[i].lots.forEach(function(l){ shares += l.qty; cost += l.price * l.qty + l.fee; });
   }
-  const close = records[idx].closePrice;
+  const isLatest = idx === records.length - 1;
+  const useLive = isLatest && livePrice !== null;
+  const close = useLive ? livePrice : records[idx].closePrice;
+  const priceTag = useLive
+    ? '<span style="font-size:11px; color:var(--accent); background:var(--accent-soft); padding:2px 8px; border-radius:6px; margin-left:6px;">即時</span>'
+    : '<span style="font-size:11px; color:var(--text-soft); background:var(--bg); padding:2px 8px; border-radius:6px; margin-left:6px;">收盤</span>';
   const avgCost = cost / shares;
   const marketValue = shares * close;
   const gain = marketValue - cost;
@@ -228,7 +251,7 @@ function render(idx){
     '<div class="card"><div class="label">累計持股</div><div class="value">' + fmt(shares) + ' 股</div></div>' +
     '<div class="card"><div class="label">累計成本</div><div class="value">$' + fmt(cost) + '</div></div>' +
     '<div class="card"><div class="label">平均成本</div><div class="value">$' + avgCost.toFixed(2) + '</div></div>' +
-    '<div class="card"><div class="label">當日收盤價</div><div class="value">$' + close.toFixed(2) + '</div></div>';
+    '<div class="card"><div class="label">當日收盤價</div><div class="value">$' + close.toFixed(2) + priceTag + '</div></div>';
 
   document.getElementById('gainMetrics').innerHTML =
     '<div class="card ' + gainCls + '"><div class="label">即時利得</div><div class="value">' + (gain>=0?'+':'') + '$' + fmt(gain) + '</div><div class="sub">' + (gainPct>=0?'+':'') + gainPct.toFixed(2) + '%</div></div>' +
